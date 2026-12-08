@@ -104,7 +104,7 @@
     .quick-cash button { appearance:none; border:1px solid var(--border-s); background:#fff; color:var(--ink); font-family:inherit; font-size:12.5px; font-weight:700; padding:9px 4px; border-radius:8px; cursor:pointer; }
     .quick-cash button:hover { background:var(--subtle); }
     .quick-cash button:active { transform:scale(.96); }
-    .quick-cash button.exact-btn { grid-column:span 2; background:var(--primary-s); border-color:var(--primary-b); color:var(--primary); }
+    .quick-cash button.exact-btn { background:var(--primary-s); border-color:var(--primary-b); color:var(--primary); }
     .change-formula { border-radius:11px; padding:11px 13px; border:1px solid var(--border); background:#fff; display:flex; flex-direction:column; gap:4px; }
     .change-formula.ok { background:var(--ok-s); border-color:var(--ok-b); }
     .change-formula.short { background:var(--primary-s); border-color:var(--primary-b); }
@@ -229,6 +229,7 @@
         <div class="quick-cash">
           <button type="button" class="exact-btn" data-cash="exact">剛剛好</button>
           <button type="button" data-cash="+10">+$10</button>
+          <button type="button" data-cash="+20">+$20</button>
           <button type="button" data-cash="+50">+$50</button>
           <button type="button" data-cash="+100">+$100</button>
           <button type="button" data-cash="+500">+$500</button>
