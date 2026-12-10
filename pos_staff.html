@@ -443,7 +443,7 @@
 
   <script>
     (function () {
-      const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyqnpnPxxf033ZohHO3mE3HI_MjHj44dPHbL2VU7A8hTul7MmbdRV3gUBq6E2ammnGcjA/exec';
+      const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxEqwTDLXnD2RP4cv-Z3Hq85SqzLLJCegTv3Xe5p13yviSEj1uWMgjh-ssfpXRcdC5qsA/exec';
       const STAFF_WRITE_KEY = 'YUDAN-1212-STAFF';
       const CHALLENGE_BASE = 2000;
       const CHALLENGE_STEP = 500;
@@ -628,14 +628,21 @@
           if (!isCash) el.epayNotice.innerHTML = `${esc(paymentMethod)} 電子收款：請核對已收到 <span class="num">HK$${total.toLocaleString()}</span>（無須找續）`;
 
           const rawPaid = el.paidInput.value.trim();
-          const paid = isCash ? (rawPaid === '' ? 0 : Math.max(0, Number(rawPaid) || 0)) : total;
+          const hasPaidInput = rawPaid !== '' && !isNaN(Number(rawPaid));
+          const paid = isCash ? (hasPaidInput ? Math.max(0, Number(rawPaid)) : 0) : total;
           const diff = paid - total;
           el.formulaLine.textContent = `實付 $${paid.toLocaleString()} − 金額 $${total.toLocaleString()} = ${diff >= 0 ? '找續 $' + diff.toLocaleString() : '尚欠 $' + Math.abs(diff).toLocaleString()}`;
           el.changeBox.classList.remove('ok', 'short');
-          if (isCash && total > 0 && rawPaid !== '') {
-            el.changeBox.classList.add(diff >= 0 ? 'ok' : 'short');
-            el.changeLabel.textContent = diff >= 0 ? '找續' : '實付不足，尚欠';
-            el.changeValue.textContent = `HK$${Math.abs(diff).toLocaleString()}`;
+          if (isCash && total > 0) {
+            if (hasPaidInput && diff >= 0) {
+              el.changeBox.classList.add('ok');
+              el.changeLabel.textContent = '找續';
+              el.changeValue.textContent = `HK$${diff.toLocaleString()}`;
+            } else {
+              el.changeBox.classList.add('short');
+              el.changeLabel.textContent = hasPaidInput ? '實付不足，尚欠' : '尚未收足現金，尚欠';
+              el.changeValue.textContent = `HK$${Math.abs(diff).toLocaleString()}`;
+            }
           } else {
             el.changeLabel.textContent = '找續';
             el.changeValue.textContent = 'HK$0';
@@ -645,12 +652,13 @@
           if (isSubmitting) { el.btnSubmit.disabled = true; el.submitHint.textContent = '正在寫入 Google Sheet...'; }
           else if (!hasCustomer) { el.btnSubmit.disabled = true; el.submitHint.textContent = '請輸入入場人士號碼或名稱'; }
           else if (total <= 0) { el.btnSubmit.disabled = true; el.submitHint.textContent = '請從左側「物品表」點選購買物品'; }
-          else if (isCash && rawPaid !== '' && paid < total) { el.btnSubmit.disabled = true; el.submitHint.textContent = `客人實付現金尚欠 HK$${(total - paid).toLocaleString()}`; }
+          else if (isCash && !hasPaidInput) { el.btnSubmit.disabled = true; el.submitHint.textContent = `請先輸入客人實付現金（或按「剛剛好」）`; }
+          else if (isCash && paid < total) { el.btnSubmit.disabled = true; el.submitHint.textContent = `客人實付現金尚欠 HK$${(total - paid).toLocaleString()}`; }
           else {
             el.btnSubmit.disabled = false;
             el.submitHint.textContent = !isCash
               ? `確認 ${paymentMethod} 已收妥 HK$${total.toLocaleString()} 並寫入 POS`
-              : (rawPaid === '' ? `未輸入實付將視為現金剛剛好實收 HK$${total.toLocaleString()}` : `確認現金收款並寫入單據（找續 HK$${(paid - total).toLocaleString()}）`);
+              : `確認現金收款並寫入單據（實付 HK$${paid.toLocaleString()}，找續 HK$${(paid - total).toLocaleString()}）`;
           }
         }
 
@@ -700,8 +708,15 @@
 
         async function handleCheckout() {
           const customerId = getCustomerId(), total = getCartTotal(), isCash = paymentMethod === '現金';
-          const rawPaid = el.paidInput.value.trim(), paid = isCash ? (rawPaid === '' ? total : Number(rawPaid)) : total;
-          if (!customerId || total <= 0 || (isCash && paid < total)) return;
+          const rawPaid = el.paidInput.value.trim();
+          const hasPaidInput = rawPaid !== '' && !isNaN(Number(rawPaid));
+          const paid = isCash ? (hasPaidInput ? Number(rawPaid) : NaN) : total;
+          if (!customerId || total <= 0) return;
+          if (isCash && (!hasPaidInput || paid < total)) {
+            showToast('⚠️ 現金實付金額不足，請先收足現金再寫入 POS');
+            el.paidInput.focus();
+            return;
+          }
           const cartItems = Object.keys(cart).filter(id => cart[id] > 0).map(id => {
             const it = items.find(i => i.id === id);
             return { id: it.id, name: it.name, price: it.price, qty: cart[id] };
