@@ -81,10 +81,13 @@
     .cart-row:last-child { border-bottom:none; }
     .cart-item-name { font-size:13.5px; font-weight:700; }
     .cart-item-unit { font-size:11.5px; color:var(--muted); }
-    .qty-stepper { display:inline-flex; align-items:center; border:1px solid var(--border-s); border-radius:9px; overflow:hidden; background:#fff; }
-    .qty-stepper button { width:30px; height:30px; border:none; background:transparent; font-size:16px; font-weight:800; color:var(--ink); cursor:pointer; display:grid; place-items:center; }
+    .qty-stepper { display:inline-flex; align-items:center; border:1px solid var(--border-s); border-radius:9px; overflow:hidden; background:#fff; transition:border-color .15s,box-shadow .15s; }
+    .qty-stepper:focus-within { border-color:var(--primary); box-shadow:0 0 0 2px var(--primary-s); }
+    .qty-stepper button { width:32px; height:32px; border:none; background:transparent; font-size:16px; font-weight:800; color:var(--ink); cursor:pointer; display:grid; place-items:center; flex-shrink:0; }
     .qty-stepper button:hover { background:var(--subtle); }
-    .qty-stepper span { min-width:26px; text-align:center; font-size:13.5px; font-weight:800; }
+    .qty-stepper button:active { background:var(--border); }
+    .qty-input { width:48px; height:32px; padding:0 4px; border:none; border-left:1px solid var(--border); border-right:1px solid var(--border); background:#fff; color:var(--ink); font-family:var(--font); font-size:14px; font-weight:800; text-align:center; outline:none; appearance:textfield; -moz-appearance:textfield; }
+    .qty-input:focus { background:var(--primary-s); color:var(--primary); }
     .cart-line-total { min-width:62px; text-align:right; font-size:14px; font-weight:800; }
     .total-box { background:var(--ink); color:#fff; border-radius:14px; padding:13px 16px; display:flex; align-items:baseline; justify-content:space-between; }
     .total-label { font-size:13px; font-weight:600; color:#D6D3D1; }
@@ -225,7 +228,7 @@
       <div class="brand-mark">魚蛋</div>
       <div>
         <h1>POS</h1>
-        <div class="brand-sub">v2.1 by Sunny</div>
+        <div class="brand-sub">v2.2 by Sunny</div>
       </div>
     </div>
     <div class="top-actions">
@@ -611,7 +614,7 @@
               const qty = cart[id];
               return `<div class="cart-row">
                 <div><div class="cart-item-name">${esc(it.name)}</div><div class="cart-item-unit num">單價 $${it.price.toLocaleString()}</div></div>
-                <div class="qty-stepper"><button type="button" data-step="-1" data-id="${esc(id)}">−</button><span class="num">${qty}</span><button type="button" data-step="1" data-id="${esc(id)}">+</button></div>
+                <div class="qty-stepper"><button type="button" data-step="-1" data-id="${esc(id)}" aria-label="減少">−</button><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="qty-input num" data-qty-id="${esc(id)}" value="${qty}" aria-label="${esc(it.name)} 數量" /><button type="button" data-step="1" data-id="${esc(id)}" aria-label="增加">+</button></div>
                 <div class="cart-line-total num">$${(it.price * qty).toLocaleString()}</div>
               </div>`;
             }).join('');
@@ -898,8 +901,59 @@
           }
         });
 
-        el.itemsGrid.addEventListener('click', e => { const b = e.target.closest('.item-btn'); if (!b) return; const id = b.dataset.itemId; cart[id] = (cart[id] || 0) + 1; renderItems(); renderCart(); });
-        el.cartList.addEventListener('click', e => { const b = e.target.closest('button[data-step]'); if (!b) return; const id = b.dataset.id, n = (cart[id] || 0) + Number(b.dataset.step); if (n <= 0) delete cart[id]; else cart[id] = n; renderItems(); renderCart(); });
+        el.itemsGrid.addEventListener('click', e => { const b = e.target.closest('.item-btn'); if (!b) return; const id = b.dataset.itemId; cart[id] = Math.min(9999, (cart[id] || 0) + 1); renderItems(); renderCart(); });
+        el.cartList.addEventListener('click', e => { const b = e.target.closest('button[data-step]'); if (!b) return; const id = b.dataset.id, n = Math.min(9999, (cart[id] || 0) + Number(b.dataset.step)); if (n <= 0) delete cart[id]; else cart[id] = n; renderItems(); renderCart(); });
+        el.cartList.addEventListener('focusin', e => { const inp = e.target.closest('.qty-input'); if (inp) setTimeout(() => inp.select(), 0); });
+        el.cartList.addEventListener('input', e => {
+          const inp = e.target.closest('.qty-input');
+          if (!inp) return;
+          const id = inp.dataset.qtyId;
+          const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+          if (inp.value !== digits) inp.value = digits;
+          const qty = digits === '' ? 0 : parseInt(digits, 10);
+          cart[id] = qty;
+          const it = items.find(i => i.id === id);
+          const row = inp.closest('.cart-row');
+          if (it && row) {
+            const lineEl = row.querySelector('.cart-line-total');
+            if (lineEl) lineEl.textContent = '$' + (it.price * qty).toLocaleString();
+          }
+          renderItems();
+          renderTotals();
+        });
+        el.cartList.addEventListener('keydown', e => {
+          const inp = e.target.closest('.qty-input');
+          if (!inp) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            inp.blur();
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const cur = parseInt(inp.value, 10) || 0;
+            const next = Math.max(0, Math.min(9999, cur + (e.key === 'ArrowUp' ? 1 : -1)));
+            inp.value = String(next);
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        });
+        el.cartList.addEventListener('focusout', e => {
+          const inp = e.target.closest('.qty-input');
+          if (!inp) return;
+          const id = inp.dataset.qtyId;
+          const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+          const qty = digits === '' ? 0 : parseInt(digits, 10);
+          if (qty <= 0) {
+            const nextTarget = e.relatedTarget;
+            if (nextTarget && nextTarget.closest && nextTarget.closest('button[data-step]')) return;
+            delete cart[id];
+            renderItems();
+            renderCart();
+          } else {
+            cart[id] = qty;
+            inp.value = String(qty);
+            renderItems();
+            renderTotals();
+          }
+        });
         $('btnClearCart').addEventListener('click', () => { cart = {}; el.paidInput.value = ''; renderItems(); renderCart(); });
         document.querySelector('.payment-tabs').addEventListener('click', e => { const b = e.target.closest('.pay-opt'); if (b) setPaymentMethod(b.dataset.method); });
         el.paidInput.addEventListener('input', renderTotals);
